@@ -19,6 +19,7 @@ interface HeroAndCatalogProps {
 }
 
 const DEFAULT_FILTERS: HeroFilterState = {
+  tipo: "",
   marca: "",
   modelo: "",
   precioMin: "",
@@ -36,6 +37,7 @@ export function HeroAndCatalog({ initialVehicles, branches, heroTitle, heroSubti
   // Filtros iniciales desde la URL (enlaces compartidos); la página es dinámica, así servidor y cliente coinciden.
   const params = useSearchParams();
   const [filters, setFilters] = useState<HeroFilterState>(() => ({
+    tipo: params.get("tipo") || "",
     marca: params.get("marca") || "",
     modelo: params.get("modelo") || "",
     precioMin: params.get("precioMin") || "",
@@ -56,6 +58,9 @@ export function HeroAndCatalog({ initialVehicles, branches, heroTitle, heroSubti
   const filteredAndSortedVehicles = useMemo(() => {
     // 1. Filtrado simultáneo
     const list = initialVehicles.filter((v) => {
+      if (filters.tipo && v.bodyType.toLowerCase() !== filters.tipo.toLowerCase()) {
+        return false;
+      }
       if (filters.marca && v.brand !== filters.marca) {
         return false;
       }

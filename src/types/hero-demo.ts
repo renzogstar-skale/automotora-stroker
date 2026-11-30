@@ -42,6 +42,7 @@ export interface DemoBranch {
 }
 
 export interface HeroFilterState {
+  tipo?: string;
   marca: string;
   modelo?: string;
   precioMin: string;
