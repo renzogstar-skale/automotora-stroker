@@ -189,11 +189,11 @@ export async function seedOfficialStrokerInventory() {
       val.published = {
         ...val.published,
         logoImage: "/brand/stroker-emblem.jpg",
-        heroImage: "/brand/stroker-portada.jpg",
+        heroImage: "/brand/Stroker_4K.webp",
       };
       if (val.draft) {
         val.draft.logoImage = "/brand/stroker-emblem.jpg";
-        val.draft.heroImage = "/brand/stroker-portada.jpg";
+        val.draft.heroImage = "/brand/Stroker_4K.webp";
       }
       await db.setting.update({
         where: { key: "web" },

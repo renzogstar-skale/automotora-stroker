@@ -101,7 +101,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           branches={branches}
           heroTitle={cfg.heroTitle}
           heroSubtitle={cfg.heroSubtitle}
-          heroImage={cfg.heroImage || "/brand/stroker-portada.jpg"}
+          heroImage={cfg.heroImage && cfg.heroImage !== "/brand/stroker-portada.jpg" ? cfg.heroImage : "/brand/Stroker_4K.webp"}
         />
 
       </main>

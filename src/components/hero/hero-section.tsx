@@ -72,35 +72,14 @@ export function HeroSection({
     [vehicles]
   );
 
-  // Fotografías reales del inventario para la rotación automática de fondo
-  const backgroundPhotos = useMemo(() => {
-    const list: string[] = [];
-    if (heroImage) list.push(heroImage);
-    else list.push("/brand/stroker-portada.jpg");
-
-    // Agregar fotos reales de vehículos disponibles
-    for (const v of vehicles) {
-      if (v.photos && v.photos.length > 0) {
-        const photoUrl = v.photos[0].url;
-        if (!list.includes(photoUrl)) {
-          list.push(photoUrl);
-        }
-      }
-      if (list.length >= 6) break;
-    }
-    return list;
-  }, [vehicles, heroImage]);
-
-  // Rotación automática de las fotografías reales de fondo cada 7.5 segundos
-  const [bgIndex, setBgIndex] = useState(0);
-
-  useEffect(() => {
-    if (backgroundPhotos.length <= 1) return;
-    const interval = setInterval(() => {
-      setBgIndex((prev) => (prev + 1) % backgroundPhotos.length);
-    }, 7500);
-    return () => clearInterval(interval);
-  }, [backgroundPhotos.length]);
+  // Imagen de fondo: Showroom oficial de Antofagasta en WebP 4K optimizado
+  const activeHeroImage =
+    heroImage && heroImage !== "/brand/stroker-portada.jpg"
+      ? heroImage
+      : "/brand/Stroker_4K.webp";
+  const isDefaultShowroom =
+    activeHeroImage === "/brand/Stroker_4K.webp" ||
+    activeHeroImage === "/brand/Stroker_4K.jpg";
 
   // Contadores del Hero con datos reales confirmados
   const disponiblesCount = vehicles.filter(
@@ -168,38 +147,51 @@ export function HeroSection({
   };
 
   return (
-    <section className="relative overflow-hidden bg-zinc-950 text-white min-h-[660px] lg:min-h-[720px] flex flex-col justify-between">
-      {/* Fondo cinematográfico multicapa con rotación suave de fotografías reales del inventario */}
-      <div className="absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
-        {backgroundPhotos.map((photoUrl, idx) => (
-          <div
-            key={photoUrl}
-            className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-              idx === bgIndex ? "opacity-35" : "opacity-0 pointer-events-none"
-            }`}
-          >
+    <section className="relative isolate overflow-hidden bg-zinc-950 text-white min-h-[660px] lg:min-h-[720px] flex flex-col justify-between">
+      {/* Fondo cinematográfico Showroom Antofagasta en alta definición */}
+      <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
+        {isDefaultShowroom ? (
+          <picture className="absolute inset-0 size-full">
+            <source srcSet="/brand/Stroker_4K.webp" type="image/webp" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={photoUrl}
-              alt="Automotora Stroker Fondo"
-              fetchPriority={idx === 0 ? "high" : "low"}
+              src="/brand/Stroker_4K.jpg"
+              alt="Showroom Automotora Stroker Antofagasta"
+              fetchPriority="high"
               decoding="async"
-              className="size-full object-cover object-center lg:object-[center_35%] scale-105 motion-safe:animate-subtle-zoom brightness-75 contrast-125"
+              className="size-full object-cover object-[47%_65%] scale-[1.38] origin-[47%_40%] -translate-y-[14%] sm:translate-y-0 sm:scale-100 sm:origin-center sm:object-[48%_center] lg:object-[48%_center] brightness-[0.96] contrast-[1.05]"
             />
-          </div>
-        ))}
+          </picture>
+        ) : (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={activeHeroImage}
+            alt="Showroom Automotora Stroker Antofagasta"
+            fetchPriority="high"
+            decoding="async"
+            className="size-full object-cover object-[47%_65%] scale-[1.38] origin-[47%_40%] -translate-y-[14%] sm:translate-y-0 sm:scale-100 sm:origin-center sm:object-[48%_center] lg:object-[48%_center] brightness-[0.96] contrast-[1.05]"
+          />
+        )}
 
-        {/* Gradientes cinematográficos multicapa para máxima legibilidad */}
-        <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/85 to-zinc-950/40" />
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-transparent to-zinc-950/70" />
+        {/* 1. Degradado lateral de escritorio: negro profundo a la izquierda para contraste impecable de títulos y botones, suavizándose hacia el centro para exhibir los autos bajo el techo y la oficina */}
+        <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/85 via-45% to-zinc-950/25" />
 
-        {/* Acento de iluminación rojo sutil institucional Stroker */}
-        <div className="absolute -top-32 left-1/4 size-96 rounded-full bg-red-600/15 blur-[120px] pointer-events-none" />
-        <div className="absolute -bottom-32 right-10 size-96 rounded-full bg-red-800/15 blur-[120px] pointer-events-none" />
+        {/* Refuerzo de degradado en móvil/tablet: cobertura protectora superior para contraste nítido del texto y botones sin tapar los autos bajo el techo */}
+        <div className="block lg:hidden absolute inset-0 bg-gradient-to-b from-zinc-950/92 via-zinc-950/65 via-38% to-zinc-950/90" />
+
+        {/* 2. Degradado inferior: Funde suavemente la foto con el fondo negro (zinc-950) de la sección siguiente */}
+        <div className="absolute inset-x-0 bottom-0 h-44 sm:h-56 bg-gradient-to-t from-zinc-950 via-zinc-950/80 to-transparent" />
+
+        {/* Degradado superior sutil para integración limpia con la barra de navegación */}
+        <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-zinc-950/80 via-zinc-950/30 to-transparent" />
+
+        {/* Acentos de iluminación roja institucional sutil */}
+        <div className="absolute -top-32 left-1/4 size-96 rounded-full bg-red-600/10 blur-[130px] pointer-events-none" />
+        <div className="absolute -bottom-32 right-10 size-96 rounded-full bg-red-800/10 blur-[130px] pointer-events-none" />
       </div>
 
       {/* Contenido principal del HERO */}
-      <div className="relative mx-auto max-w-[1280px] w-full px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-12 flex-1 flex flex-col justify-center">
+      <div className="relative z-10 mx-auto max-w-[1280px] w-full px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-12 flex-1 flex flex-col justify-center">
         {/* Badges superiores con indicadores reales confirmados de inventario */}
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mb-5">
           <div className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-600/15 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md shadow-sm">
