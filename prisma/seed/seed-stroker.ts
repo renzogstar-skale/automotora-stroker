@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { Prisma } from "@prisma/client";
 import { db } from "../../src/lib/db";
 import { BUSINESS } from "../../src/lib/business";
 import { applyInstagramReview } from "./apply-instagram-review";
@@ -140,6 +141,9 @@ export async function seedOfficialStrokerInventory() {
       minDownPayment: v.minDownPayment || null,
       published: true,
       featured: (v.status === "DISPONIBLE" && v.priceCLP >= 15000000) || v.brand === "Porsche" || v.brand === "BMW",
+      videos: existsSync(path.resolve(process.cwd(), `public/inventory/stroker/${v.stockCode.toLowerCase()}/video.mp4`))
+        ? [`/inventory/stroker/${v.stockCode.toLowerCase()}/video.mp4`]
+        : Prisma.JsonNull,
     };
 
     const existing = await db.vehicle.findFirst({

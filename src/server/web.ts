@@ -15,7 +15,7 @@ import { DEFAULTS, getSetting, setSetting, type BranchWeb, type WebConfig } from
 export const publicSelect = {
   id: true, slug: true, stockCode: true, brand: true, model: true, version: true, year: true, km: true, transmission: true, fuel: true, bodyType: true,
   color: true, price: true, status: true, description: true, originalCaption: true, features: true, instagramUrl: true, minDownPayment: true,
-  verificationStatus: true, condition: true, featured: true,
+  verificationStatus: true, condition: true, featured: true, videos: true,
   branch: { select: { id: true, name: true, comuna: true, whatsapp: true } },
   photos: { select: { url: true, isCover: true }, orderBy: { order: "asc" } },
 } satisfies Prisma.VehicleSelect;

@@ -270,9 +270,14 @@ export default async function VehiclePage({
         {/* Layout Principal: Galería y Contenido (3 cols) + Sticky Panel (2 cols) */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 items-start">
           <div className="lg:col-span-3 space-y-8">
-            {/* Galería de Fotografías Reales */}
+            {/* Galería de Fotografías Reales y Video */}
             <div className="relative">
-              <Gallery photos={v.photos.slice(0, 2).map((p) => p.url)} alt={name} />
+              <Gallery
+                photos={v.photos.map((p) => p.url)}
+                videos={v.videos as string[] | null}
+                instagramUrl={v.instagramUrl}
+                alt={name}
+              />
               {isVendido && (
                 <div className="absolute top-4 right-4 z-20">
                   <span className="rounded-xl bg-red-600 text-white font-black px-4 py-2 text-sm shadow-xl tracking-wider uppercase">
