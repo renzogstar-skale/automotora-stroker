@@ -20,6 +20,7 @@ import {
 interface GalleryProps {
   photos: string[];
   videos?: string[] | null;
+  poster?: string | null;
   instagramUrl?: string | null;
   alt: string;
 }
@@ -30,6 +31,16 @@ interface MediaItem {
   url: string;
   poster?: string;
   title: string;
+}
+
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogg)(?:[?#].*)?$/i;
+
+function isVideoUrl(url: string): boolean {
+  return VIDEO_EXT_RE.test(url.trim());
+}
+
+function normalizeMediaUrl(url: string): string {
+  return url.trim().replace(/#.*$/, "");
 }
 
 function formatTime(seconds: number): string {
@@ -52,15 +63,20 @@ function EmbeddedVideoPlayer({
   title,
   instagramUrl,
   onPlaybackChange,
+  playRequestId = 0,
+  playerControlRef,
 }: {
   src: string;
   poster?: string;
   title: string;
   instagramUrl?: string | null;
   onPlaybackChange?: (isPlaying: boolean) => void;
+  playRequestId?: number;
+  playerControlRef?: React.MutableRefObject<{ play: () => void } | null>;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const lastHandledPlayRequestRef = useRef<number>(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -101,6 +117,48 @@ function EmbeddedVideoPlayer({
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
+
+  const startPlayback = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.ended) {
+      v.currentTime = 0;
+    }
+    if (v.paused) {
+      const playPromise = v.play();
+      if (playPromise !== undefined) {
+        playPromise
+          .then(() => {
+            setIsPlaying(true);
+            setHasError(false);
+            onPlaybackChange?.(true);
+          })
+          .catch((err) => {
+            console.warn("Autoplay / Play rejected:", err);
+            setIsPlaying(false);
+            onPlaybackChange?.(false);
+          });
+      }
+    }
+    resetControlsTimeout();
+  }, [onPlaybackChange, resetControlsTimeout]);
+
+  useEffect(() => {
+    if (!playerControlRef) return;
+    playerControlRef.current = { play: startPlayback };
+    return () => {
+      if (playerControlRef.current?.play === startPlayback) {
+        playerControlRef.current = null;
+      }
+    };
+  }, [playerControlRef, startPlayback]);
+
+  useEffect(() => {
+    if (playRequestId > 0 && playRequestId !== lastHandledPlayRequestRef.current) {
+      lastHandledPlayRequestRef.current = playRequestId;
+      startPlayback();
+    }
+  }, [playRequestId, startPlayback]);
 
   const handlePlayToggle = useCallback(
     (e?: React.MouseEvent) => {
@@ -176,14 +234,14 @@ function EmbeddedVideoPlayer({
 
     if (!document.fullscreenElement) {
       if (container.requestFullscreen) {
-        container.requestFullscreen().catch(() => {});
+        container.requestFullscreen().catch(() => { });
       } else if ((v as any)?.webkitEnterFullscreen) {
         // Soporte específico para iOS Safari
         (v as any).webkitEnterFullscreen();
       }
     } else {
       if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       }
     }
     resetControlsTimeout();
@@ -281,7 +339,7 @@ function EmbeddedVideoPlayer({
                 setHasError(false);
                 if (videoRef.current) {
                   videoRef.current.load();
-                  videoRef.current.play().catch(() => {});
+                  videoRef.current.play().catch(() => { });
                 }
               }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#D60024] hover:bg-[#B5001E] px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
@@ -306,9 +364,8 @@ function EmbeddedVideoPlayer({
 
       {/* Barra de Controles Inferior */}
       <div
-        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent p-3 sm:p-4 pt-8 transition-opacity duration-300 z-10 ${
-          showControls || !isPlaying ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
-        }`}
+        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent p-3 sm:p-4 pt-8 transition-opacity duration-300 z-10 ${showControls || !isPlaying ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+          }`}
         onClick={(e) => e.stopPropagation()}
         data-testid="video-controls-bar"
       >
@@ -398,61 +455,107 @@ function EmbeddedVideoPlayer({
   );
 }
 
-export function Gallery({ photos, videos, instagramUrl, alt }: GalleryProps) {
-  // Construir y deduplicar lista multimedia de fotos y videos
+export function Gallery({ photos, videos, poster, instagramUrl, alt }: GalleryProps) {
+  // Construir y deduplicar lista multimedia de fotos y videos únicos
   const mediaList = useMemo<MediaItem[]>(() => {
     const list: MediaItem[] = [];
-    const seenUrls = new Set<string>();
+    const seenPhotos = new Set<string>();
+    const seenVideos = new Set<string>();
 
-    // 1. Fotos limpias únicas (máximo 2 oficiales deduplicadas)
-    const validPhotos = (photos || []).filter(Boolean);
     const uniquePhotos: string[] = [];
-    for (const p of validPhotos) {
-      if (!seenUrls.has(p)) {
-        seenUrls.add(p);
-        uniquePhotos.push(p);
+    const uniqueVideos: string[] = [];
+
+    // 1. Separar y deduplicar fotos limpias vs URLs de video que puedan venir mezcladas
+    for (const raw of photos || []) {
+      if (!raw || typeof raw !== "string") continue;
+      const norm = normalizeMediaUrl(raw);
+      if (!norm) continue;
+      if (isVideoUrl(norm)) {
+        if (!seenVideos.has(norm)) {
+          seenVideos.add(norm);
+          uniqueVideos.push(norm);
+        }
+      } else if (!seenPhotos.has(norm)) {
+        seenPhotos.add(norm);
+        uniquePhotos.push(norm);
       }
     }
 
-    const coverPhoto = uniquePhotos[0] || "/demo/placeholder.svg";
-
-    // 2. Primera foto (portada)
-    list.push({
-      id: "photo-cover",
-      type: "photo",
-      url: coverPhoto,
-      title: `${alt} · Foto Principal`,
-    });
-
-    // 3. Video oficial si existe (ubicado inmediatamente después de la portada)
-    const validVideos = (videos || []).filter(Boolean);
-    if (validVideos.length > 0) {
-      list.push({
-        id: "video-main",
-        type: "video",
-        url: validVideos[0],
-        poster: coverPhoto,
-        title: `${alt} · Video Oficial`,
-      });
+    // 2. Deduplicar todos los videos oficiales únicos
+    for (const raw of videos || []) {
+      if (!raw || typeof raw !== "string") continue;
+      const norm = normalizeMediaUrl(raw);
+      if (!norm || seenVideos.has(norm)) continue;
+      seenVideos.add(norm);
+      uniqueVideos.push(norm);
     }
 
-    // 4. Fotos restantes
-    for (let idx = 1; idx < uniquePhotos.length; idx++) {
-      list.push({
-        id: `photo-${idx + 1}`,
-        type: "photo",
-        url: uniquePhotos[idx],
-        title: `${alt} · Foto ${idx + 1}`,
+    const coverPhoto =
+      (poster && normalizeMediaUrl(poster)) || uniquePhotos[0] || "/demo/placeholder.svg";
+
+    // Si la publicación es un Reel (solo video) y su única foto es la portada del video,
+    // no duplicar esa captura como fotografía separada en la tira de miniaturas.
+    const isReelOnly =
+      uniqueVideos.length > 0 &&
+      (uniquePhotos.length === 0 ||
+        (Boolean(instagramUrl?.includes("/reel/")) && uniquePhotos.length <= 1));
+
+    if (isReelOnly) {
+      uniqueVideos.forEach((videoUrl, idx) => {
+        list.push({
+          id: `video-${idx}-${videoUrl}`,
+          type: "video",
+          url: videoUrl,
+          poster: coverPhoto,
+          title: uniqueVideos.length > 1 ? `${alt} · Video ${idx + 1}` : `${alt} · Video Oficial`,
+        });
       });
+    } else {
+      // Primera foto (portada) si existen fotos reales
+      if (uniquePhotos.length > 0) {
+        list.push({
+          id: `photo-0-${uniquePhotos[0]}`,
+          type: "photo",
+          url: uniquePhotos[0],
+          title: `${alt} · Foto Principal`,
+        });
+      }
+
+      // Todos los videos únicos (una sola miniatura por cada video único)
+      uniqueVideos.forEach((videoUrl, idx) => {
+        list.push({
+          id: `video-${idx}-${videoUrl}`,
+          type: "video",
+          url: videoUrl,
+          poster: coverPhoto,
+          title: uniqueVideos.length > 1 ? `${alt} · Video ${idx + 1}` : `${alt} · Video Oficial`,
+        });
+      });
+
+      // Fotos restantes únicas
+      for (let idx = 1; idx < uniquePhotos.length; idx++) {
+        list.push({
+          id: `photo-${idx}-${uniquePhotos[idx]}`,
+          type: "photo",
+          url: uniquePhotos[idx],
+          title: `${alt} · Foto ${idx + 1}`,
+        });
+      }
     }
 
-    return list.length > 0 ? list : [{ id: "placeholder", type: "photo", url: "/demo/placeholder.svg", title: alt }];
-  }, [photos, videos, alt]);
+    return list.length > 0
+      ? list
+      : [{ id: "placeholder", type: "photo", url: "/demo/placeholder.svg", title: alt }];
+  }, [photos, videos, poster, instagramUrl, alt]);
+
+  const hasVideos = useMemo(() => mediaList.some((m) => m.type === "video"), [mediaList]);
 
   const [i, setI] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [playRequestId, setPlayRequestId] = useState(0);
 
+  const playerControlRef = useRef<{ play: () => void } | null>(null);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
 
@@ -460,10 +563,25 @@ export function Gallery({ photos, videos, instagramUrl, alt }: GalleryProps) {
   const currentIndex = Math.min(Math.max(i, 0), mediaList.length - 1);
   const currentMedia = mediaList[currentIndex] || mediaList[0];
 
-  const handleSelectMedia = useCallback((idx: number) => {
-    setIsVideoPlaying(false);
-    setI(idx);
-  }, []);
+  const handleSelectMedia = useCallback(
+    (idx: number) => {
+      const target = mediaList[idx];
+      if (!target) return;
+      if (target.type === "video") {
+        if (idx === currentIndex) {
+          playerControlRef.current?.play();
+        } else {
+          setIsVideoPlaying(false);
+          setI(idx);
+          setPlayRequestId((prev) => prev + 1);
+        }
+      } else {
+        setIsVideoPlaying(false);
+        setI(idx);
+      }
+    },
+    [mediaList, currentIndex]
+  );
 
   const prevMedia = useCallback(
     (e?: React.MouseEvent) => {
@@ -538,6 +656,8 @@ export function Gallery({ photos, videos, instagramUrl, alt }: GalleryProps) {
             title={currentMedia.title}
             instagramUrl={instagramUrl}
             onPlaybackChange={setIsVideoPlaying}
+            playRequestId={playRequestId}
+            playerControlRef={playerControlRef}
           />
         ) : (
           /* Fotografía */
@@ -603,9 +723,9 @@ export function Gallery({ photos, videos, instagramUrl, alt }: GalleryProps) {
       </div>
 
       {/* Tira de Miniaturas diferenciando fotos y videos */}
-      {mediaList.length > 1 && (
+      {(mediaList.length > 1 || hasVideos) && (
         <div
-          className="flex gap-2.5 overflow-x-auto pb-1.5 scrollbar-thin"
+          className="flex gap-2.5 overflow-x-auto p-1 pb-2 scrollbar-thin"
           role="tablist"
           aria-label="Miniaturas multimedia de la ficha"
           data-testid="gallery-thumbnails"
@@ -619,10 +739,11 @@ export function Gallery({ photos, videos, instagramUrl, alt }: GalleryProps) {
               onClick={() => handleSelectMedia(k)}
               aria-label={`Ver ${m.type === "video" ? "video" : "foto"} ${k + 1}`}
               data-testid={`gallery-thumb-${k}`}
-              className={`relative shrink-0 overflow-hidden rounded-xl border transition-all duration-200 cursor-pointer min-h-[48px] min-w-[48px] ${
+              data-media-type={m.type}
+              className={`group/thumb relative shrink-0 overflow-hidden rounded-xl border transition-all duration-200 cursor-pointer min-h-[48px] min-w-[48px] ${
                 k === currentIndex
                   ? "border-[#D60024] ring-2 ring-[#D60024] scale-[1.02] shadow-sm"
-                  : "border-line opacity-75 hover:opacity-100 hover:border-muted"
+                  : "border-line hover:border-muted"
               }`}
             >
               {/* Miniatura visual */}
@@ -630,13 +751,18 @@ export function Gallery({ photos, videos, instagramUrl, alt }: GalleryProps) {
               <img
                 src={m.type === "video" ? m.poster || m.url : m.url}
                 alt=""
-                className="h-16 w-24 sm:h-20 sm:w-28 object-cover bg-zinc-900"
+                className={`h-16 w-24 sm:h-20 sm:w-28 object-cover bg-zinc-900 transition-opacity duration-200 ${
+                  k === currentIndex ? "opacity-100" : "opacity-80 group-hover/thumb:opacity-100"
+                }`}
                 loading="lazy"
               />
 
-              {/* Distintivo prominente para VIDEOS */}
+              {/* Distintivo exclusivo para VIDEOS: botón Play circular rojo + texto blanco VIDEO siempre visible */}
               {m.type === "video" && (
-                <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center gap-0.5 text-white">
+                <div
+                  data-testid="video-thumb-badge"
+                  className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center gap-0.5 text-white pointer-events-none"
+                >
                   <div className="grid size-6 place-items-center rounded-full bg-[#D60024] shadow-md">
                     <Play className="size-3 fill-white translate-x-0.5" />
                   </div>
